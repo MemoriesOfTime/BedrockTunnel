@@ -21,9 +21,13 @@ import org.allaymc.bedrocktunnel.tunnel.TunnelTransport;
 import org.exbin.auxiliary.binary_data.array.ByteArrayEditableData;
 import org.exbin.bined.CodeType;
 import org.exbin.bined.EditMode;
+import org.exbin.bined.basic.BasicCodeAreaSection;
 import org.exbin.bined.basic.CodeAreaViewMode;
+import org.exbin.bined.capability.CaretCapable;
+import org.exbin.bined.swing.CodeAreaCore;
 import org.exbin.bined.swing.basic.AntialiasingMode;
 import org.exbin.bined.swing.basic.CodeArea;
+import org.exbin.bined.swing.basic.DefaultCodeAreaCommandHandler;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
 import org.fife.ui.rsyntaxtextarea.Theme;
@@ -55,8 +59,13 @@ import javax.swing.WindowConstants;
 import javax.imageio.ImageIO;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.event.PopupMenuEvent;
+import javax.swing.event.PopupMenuListener;
 import javax.swing.table.TableRowSorter;
 import javax.swing.text.JTextComponent;
+import javax.swing.JMenuItem;
+import javax.swing.JPopupMenu;
+import javax.swing.KeyStroke;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -66,10 +75,13 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Image;
 import java.awt.Insets;
+import java.awt.Toolkit;
+import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -119,6 +131,7 @@ public final class MainFrame extends JFrame {
     private final RSyntaxTextArea summaryArea = createDetailTextArea(SyntaxConstants.SYNTAX_STYLE_NONE, false);
     private final RSyntaxTextArea jsonArea = createJsonArea();
     private final CodeArea hexArea = createHexArea();
+    private byte[] lastHexBytes = new byte[0];
 
     private final JComboBox<DirectionMatch> ruleDirectionBox = new JComboBox<>(DirectionMatch.values());
     private final JComboBox<RuleTableModel.RuleType> ruleTypeBox = new JComboBox<>(RuleTableModel.RuleType.values());
@@ -810,10 +823,18 @@ public final class MainFrame extends JFrame {
             clearHexArea();
             return;
         }
-        summaryArea.setText(PacketFormatter.toSummary(entry));
-        summaryArea.setCaretPosition(0);
-        jsonArea.setText(entry.packet().jsonText());
-        jsonArea.setCaretPosition(0);
+        // Only replace text that actually changed so packet state updates do not
+        // wipe an in-progress text selection or reset the scroll position.
+        String summary = PacketFormatter.toSummary(entry);
+        if (!summaryArea.getText().equals(summary)) {
+            summaryArea.setText(summary);
+            summaryArea.setCaretPosition(0);
+        }
+        String json = entry.packet().jsonText();
+        if (!jsonArea.getText().equals(json)) {
+            jsonArea.setText(json);
+            jsonArea.setCaretPosition(0);
+        }
         showHex(entry.packet().rawBytes());
     }
 
@@ -844,6 +865,11 @@ public final class MainFrame extends JFrame {
     }
 
     private void showHex(byte[] bytes) {
+        // Skip identical content so state updates keep the user's byte selection.
+        if (Arrays.equals(lastHexBytes, bytes)) {
+            return;
+        }
+        lastHexBytes = bytes;
         hexArea.setContentData(new ByteArrayEditableData(bytes));
         hexArea.clearSelection();
         hexArea.setActiveCaretPosition(0);
@@ -858,6 +884,7 @@ public final class MainFrame extends JFrame {
         textArea.setHighlightCurrentLine(false);
         textArea.setFont(DETAIL_FONT);
         applyTextAreaTheme(textArea);
+        textArea.setPopupMenu(createDetailPopupMenu(textArea));
         return textArea;
     }
 
@@ -880,7 +907,110 @@ public final class MainFrame extends JFrame {
         codeArea.setFont(DETAIL_FONT);
         codeArea.setCodeFont(DETAIL_FONT);
         codeArea.setContentData(new ByteArrayEditableData());
+        HexCopyCommandHandler commandHandler = new HexCopyCommandHandler(codeArea);
+        codeArea.setCommandHandler(commandHandler);
+        codeArea.setComponentPopupMenu(createHexPopupMenu(codeArea, commandHandler));
         return codeArea;
+    }
+
+    private static JPopupMenu createDetailPopupMenu(RSyntaxTextArea textArea) {
+        JPopupMenu menu = new JPopupMenu();
+        JMenuItem copyItem = new JMenuItem("Copy");
+        JMenuItem copyAllItem = new JMenuItem("Copy All");
+        JMenuItem selectAllItem = new JMenuItem("Select All");
+        copyItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_C, menuShortcutMask()));
+        copyItem.addActionListener(event -> textArea.copy());
+        copyAllItem.addActionListener(event -> {
+            int selectionStart = textArea.getSelectionStart();
+            int selectionEnd = textArea.getSelectionEnd();
+            textArea.selectAll();
+            textArea.copy();
+            textArea.select(selectionStart, selectionEnd);
+        });
+        selectAllItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_A, menuShortcutMask()));
+        selectAllItem.addActionListener(event -> textArea.selectAll());
+        menu.add(copyItem);
+        menu.add(copyAllItem);
+        menu.addSeparator();
+        menu.add(selectAllItem);
+        menu.addPopupMenuListener(new PopupMenuListener() {
+            @Override
+            public void popupMenuWillBecomeVisible(PopupMenuEvent event) {
+                copyItem.setEnabled(textArea.getSelectedText() != null);
+                copyAllItem.setEnabled(!textArea.getText().isEmpty());
+                selectAllItem.setEnabled(!textArea.getText().isEmpty());
+            }
+
+            @Override
+            public void popupMenuWillBecomeInvisible(PopupMenuEvent event) {
+            }
+
+            @Override
+            public void popupMenuCanceled(PopupMenuEvent event) {
+            }
+        });
+        return menu;
+    }
+
+    private static JPopupMenu createHexPopupMenu(CodeArea codeArea, HexCopyCommandHandler commandHandler) {
+        JPopupMenu menu = new JPopupMenu();
+        JMenuItem copyHexItem = new JMenuItem("Copy as Hex");
+        JMenuItem copyTextItem = new JMenuItem("Copy as Text");
+        JMenuItem selectAllItem = new JMenuItem("Select All");
+        copyHexItem.addActionListener(event -> commandHandler.copyAsCode());
+        copyTextItem.addActionListener(event -> commandHandler.copyRawBytes());
+        selectAllItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_A, menuShortcutMask()));
+        selectAllItem.addActionListener(event -> codeArea.selectAll());
+        menu.add(copyHexItem);
+        menu.add(copyTextItem);
+        menu.addSeparator();
+        menu.add(selectAllItem);
+        menu.addPopupMenuListener(new PopupMenuListener() {
+            @Override
+            public void popupMenuWillBecomeVisible(PopupMenuEvent event) {
+                boolean hasSelection = codeArea.hasSelection();
+                copyHexItem.setEnabled(hasSelection);
+                copyTextItem.setEnabled(hasSelection);
+                selectAllItem.setEnabled(codeArea.getDataSize() > 0);
+            }
+
+            @Override
+            public void popupMenuWillBecomeInvisible(PopupMenuEvent event) {
+            }
+
+            @Override
+            public void popupMenuCanceled(PopupMenuEvent event) {
+            }
+        });
+        return menu;
+    }
+
+    private static int menuShortcutMask() {
+        return Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
+    }
+
+    /**
+     * Makes the keyboard copy shortcut in the hex view produce hex codes (e.g.
+     * "01 fe 24") instead of the raw bytes, which paste as unusable control
+     * characters. Copying from the text preview column still yields the raw text.
+     */
+    private static final class HexCopyCommandHandler extends DefaultCodeAreaCommandHandler {
+        HexCopyCommandHandler(CodeAreaCore codeArea) {
+            super(codeArea);
+        }
+
+        @Override
+        public void copy() {
+            if (((CaretCapable) codeArea).getActiveSection() == BasicCodeAreaSection.TEXT_PREVIEW) {
+                super.copy();
+            } else {
+                copyAsCode();
+            }
+        }
+
+        void copyRawBytes() {
+            super.copy();
+        }
     }
 
     private static void applyTextAreaTheme(RSyntaxTextArea textArea) {

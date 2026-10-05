@@ -72,6 +72,7 @@ import dev.mot.protocol.extension.codec.v686.Bedrock_v686_NetEase;
 import dev.mot.protocol.extension.codec.v766.Bedrock_v766_NetEase;
 import dev.mot.protocol.extension.codec.v819.Bedrock_v819_NetEase;
 import dev.mot.protocol.extension.codec.v860.Bedrock_v860_NetEase;
+import dev.mot.protocol.extension.codec.v898.Bedrock_v898_NetEase;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -142,6 +143,7 @@ public final class CodecRegistry {
             supported(Bedrock_v860.CODEC),
             supported(Bedrock_v860_NetEase.CODEC, true),
             supported(Bedrock_v898.CODEC),
+            supported(Bedrock_v898_NetEase.CODEC, true),
             supported(Bedrock_v924.CODEC),
             supported(Bedrock_v944.CODEC),
             supported(Bedrock_v975.CODEC),

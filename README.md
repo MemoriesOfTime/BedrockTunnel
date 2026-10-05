@@ -100,6 +100,7 @@ BedrockTunnel currently supports the following versions:
 - `1.21.120` / `v859`
 - `1.21.124` / `v860`
 - `1.21.130` / `v898`
+- `1.21.130 (NetEase)` / `v898`
 - `1.26.0` / `v924`
 - `1.26.10` / `v944`
 - `1.26.20` / `v975`
@@ -108,6 +109,7 @@ BedrockTunnel currently supports the following versions:
 - `1.26.44` / `v2168`
 - `1.26.45` / `v2169`
 - `1.26.50` / `v2193`
+- `1.26.52` / `v2193`
 
 </details>
 
@@ -176,7 +178,7 @@ A few details worth knowing:
 - Bedrock-layer encryption does not exist on NetherNet (the data channel already runs inside DTLS), so the tunnel reads the stream without the AES handshake step. A target that still sends `ServerToClientHandshake` gets it acknowledged without enabling encryption.
 - The tunnel signs its own NetherNet identity. The key is stored as `nethernet-identity.pem` in the data directory and is reused across runs, because clients pin it and a fresh key would prompt every returning player again.
 - Targets that require a Minecraft-auth-issued identity assertion (for example an online-mode dedicated server that validates tokens) reject the tunnel's self-signed assertion.
-- NetherNet is not available for NetEase codecs; those keep using the RakNet path.
+- NetEase codecs work over both transports; the NetEase compression is switched on at the `NetworkSettings` handshake, just like on RakNet.
 - Native WebRTC libraries for Windows, Linux, and macOS are bundled in the jar, so no extra installation is needed.
 
 ## 🖥️ Interface Overview
