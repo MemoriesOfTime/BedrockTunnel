@@ -66,6 +66,8 @@ import org.cloudburstmc.protocol.bedrock.codec.v2168.Bedrock_v2168;
 import org.cloudburstmc.protocol.bedrock.codec.v2168.Bedrock_v2168_hotfix4;
 import org.cloudburstmc.protocol.bedrock.codec.v2169.Bedrock_v2169;
 import org.cloudburstmc.protocol.bedrock.codec.v2193.Bedrock_v2193;
+import org.cloudburstmc.protocol.bedrock.codec.v2225.Bedrock_v2225;
+import org.cloudburstmc.protocol.bedrock.codec.v2259.Bedrock_v2259;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacketType;
 import dev.mot.protocol.extension.codec.v630.Bedrock_v630_NetEase;
 import dev.mot.protocol.extension.codec.v686.Bedrock_v686_NetEase;
@@ -151,7 +153,9 @@ public final class CodecRegistry {
             supported(Bedrock_v2168.CODEC),
             supported(Bedrock_v2168_hotfix4.CODEC),
             supported(Bedrock_v2169.CODEC),
-            supported(Bedrock_v2193.CODEC)
+            supported(Bedrock_v2193.CODEC),
+            supported(Bedrock_v2225.CODEC),
+            supported(Bedrock_v2259.CODEC)
     );
 
     private static final List<String> PACKET_TYPES = List.of(BedrockPacketType.class.getFields()).stream()

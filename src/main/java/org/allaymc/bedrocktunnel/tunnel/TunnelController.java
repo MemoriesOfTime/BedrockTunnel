@@ -264,7 +264,13 @@ public final class TunnelController {
     }
 
     public void connectDownstream(TunnelRuntime runtime) {
-        backgroundExecutor.execute(() -> doConnectDownstream(runtime));
+        backgroundExecutor.execute(() -> {
+            try {
+                doConnectDownstream(runtime);
+            } catch (Exception exception) {
+                showError("Unable to connect to " + runtime.config().targetLabel(), exception);
+            }
+        });
     }
 
     private void doConnectDownstream(TunnelRuntime runtime) {
@@ -349,6 +355,22 @@ public final class TunnelController {
 
         if (!channel.isActive()) {
             throw new IllegalStateException("Unable to connect to " + runtime.config().targetLabel());
+        }
+
+        // NetherNet completes the connect promise just before it fires channelActive, and that is
+        // where BedrockPeer creates the session. Run on the channel's loop so the session exists.
+        channel.eventLoop().execute(() -> {
+            try {
+                startDownstream(runtime);
+            } catch (Exception exception) {
+                showError("Unable to connect to " + runtime.config().targetLabel(), exception);
+            }
+        });
+    }
+
+    private void startDownstream(TunnelRuntime runtime) {
+        if (runtime != this.runtime || runtime.isStopping()) {
+            return;
         }
 
         TunnelClientSession downstream = runtime.downstreamSession();

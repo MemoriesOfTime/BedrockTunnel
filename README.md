@@ -110,6 +110,8 @@ BedrockTunnel currently supports the following versions:
 - `1.26.45` / `v2169`
 - `1.26.50` / `v2193`
 - `1.26.52` / `v2193`
+- `1.26.60` / `v2225`
+- `1.26.70` / `v2259`
 
 </details>
 
